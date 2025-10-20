@@ -1,22 +1,26 @@
 # infer_local.py
-import pandas as pd
 import joblib
+import pandas as pd
 import numpy as np
-from utils_config import load_config
+from dataset_loader import load_nsl_kdd
+from sklearn.metrics import classification_report
 
-cfg = load_config()
-MODEL = cfg["MODEL"]["model_file"]
-IN = cfg["FEATURES"]["out_csv"]
-OUT = "predictions.csv"
+print("[infer] loading model...")
+clf = joblib.load("network_detector.pkl")
 
-def infer(model_file=MODEL, features_csv=IN, out=OUT):
-    clf = joblib.load(model_file)
-    df = pd.read_csv(features_csv)
-    X = df[["pkt_len","proto","ttl","sport","dport","udp_sport","udp_dport","iat"]].fillna(0).astype(float)
-    preds = clf.predict(X)
-    df["pred_outlier"] = np.where(preds == -1, 1, 0)
-    df.to_csv(out, index=False)
-    print(f"[infer] wrote {out}. anomalous_count={df['pred_outlier'].sum()}")
+_, X_test, _, y_test = load_nsl_kdd()
 
-if __name__ == "__main__":
-    infer()
+print("[infer] making predictions on test set...")
+y_pred = clf.predict(X_test)
+
+report = classification_report(y_test, y_pred, digits=3)
+print("\n[infer] Report:\n", report)
+
+# Simulate one sample query (as if Azure Function called it)
+sample = X_test.iloc[0].to_dict()
+pred = clf.predict(np.array(list(sample.values())).reshape(1, -1))[0]
+print(f"[infer] sample prediction: {'attack' if pred == 1 else 'normal'}")
+
+# Save predictions to CSV for inspection
+pd.DataFrame({"y_true": y_test, "y_pred": y_pred}).to_csv("predictions.csv", index=False)
+print("[infer] wrote predictions.csv")

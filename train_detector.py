@@ -1,29 +1,20 @@
 # train_detector.py
-import pandas as pd
-import numpy as np
-from sklearn.ensemble import IsolationForest
 import joblib
-from utils_config import load_config
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import classification_report, confusion_matrix
+from dataset_loader import load_nsl_kdd
 
-cfg = load_config()
-IN = cfg["LABEL"]["out_csv"]
-OUT = cfg["MODEL"]["model_file"]
+print("[train] loading dataset...")
+X_train, X_test, y_train, y_test = load_nsl_kdd()
 
-def train(features_csv=IN, model_out=OUT):
-    df = pd.read_csv(features_csv)
-    X = df[["pkt_len","proto","ttl","sport","dport","udp_sport","udp_dport","iat"]].fillna(0).astype(float)
-    clf = IsolationForest(n_estimators=200, contamination=0.1, random_state=42)
-    clf.fit(X)
-    joblib.dump(clf, model_out)
-    print(f"[train] saved model to {model_out}")
-    if "label" in df.columns:
-        y = df["label"].values
-        preds = clf.predict(X)
-        preds_bin = np.where(preds == -1, 1, 0)
-        from sklearn.metrics import classification_report
-        print("[train] evaluation vs provided labels:")
-        print(classification_report(y, preds_bin, digits=3))
-    return clf
+print("[train] training RandomForest...")
+clf = RandomForestClassifier(n_estimators=150, random_state=42, n_jobs=-1)
+clf.fit(X_train, y_train)
 
-if __name__ == "__main__":
-    train()
+print("[train] evaluating on test split...")
+y_pred = clf.predict(X_test)
+print("\n[train] Classification Report:\n", classification_report(y_test, y_pred, digits=3))
+print("[train] Confusion Matrix:\n", confusion_matrix(y_test, y_pred))
+
+joblib.dump(clf, "network_detector.pkl")
+print("[train] saved model -> network_detector.pkl")
